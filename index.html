@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Для тебя</title>
+<meta name="claude:search" content="Анимированная открытка: роза из букв распускается на чёрном фоне, вращается и рассыпается от касания. ASCII rose greeting card.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#e9dbe0;--dim:#8f7f86;--panel:#15121a;--pink:#ff6fa5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
+main{height:100%;display:flex;flex-direction:column;align-items:center}
+h1{font-size:20px;font-weight:400;margin:20px 0 0;min-height:1.4em}
+h1::after{content:"|";animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+#stage{flex:1;min-height:0;width:100%;position:relative;cursor:pointer}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#glow{filter:blur(7px);opacity:.8}
+pre{width:min(92%,440px);height:92px;margin:0 0 12px;padding:10px 12px;background:var(--panel);border-radius:10px;font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);overflow:hidden}
+pre b{color:var(--pink);font-weight:400}
+#open{position:fixed;inset:0;border:0;background:#000;color:#ff8ab5;font:22px ui-monospace,monospace}
+</style></head><body>
+<button id="open">открыть 🌸</button>
+<audio id="music" src="music.mp3" loop preload="auto"></audio>
+<main>
+<h1 id="t"></h1>
+<div id="stage" role="button" tabindex="0" aria-label="Роза из букв. Нажмите, чтобы она рассыпалась и распустилась снова"><canvas id="glow"></canvas><canvas id="c"></canvas></div>
+<pre aria-hidden="true"><b>● ● ●</b>  bloom.py
+<span id="code"></span></pre>
+</main>
+<script>
+const WORD="длятебя";
+const tg=window.Telegram&&Telegram.WebApp; if(tg){tg.ready();tg.expand()}
+let who="";
+try{const p=tg&&tg.initDataUnsafe.start_param;
+ if(p)who=new TextDecoder().decode(Uint8Array.from(atob(p.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0)))}catch(e){}
+const TITLE=who?"для тебя, "+who+":":"для тебя:";
+const COL=['#5c0f30','#8c1a49','#c02663','#ea4080','#ff8ab5','#fff1f6'];
+// [лепестков, длина, раскрытие]
+const L=[[3,.32,2.7],[4,.46,2.35],[5,.62,2.05],[5,.8,1.8],[6,.98,1.62],[7,1.18,1.48]];
+const stage=document.getElementById('stage'),c=document.getElementById('c'),g=document.getElementById('glow');
+const x=c.getContext('2d'),gx=g.getContext('2d');
+let W,H,cell,parts=null,t0=performance.now(),burst=0;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=stage.clientWidth;H=stage.clientHeight;
+ for(const k of[c,g]){k.width=W*d;k.height=H*d;k.getContext('2d').setTransform(d,0,0,d,0,0)}
+ cell=Math.max(4.5,Math.min(W,H)/74);parts=null;burst=0}
+new ResizeObserver(size).observe(stage);size();
+function flower(bloom,yaw){
+ const buf=new Map(),pitch=.72,cp=Math.cos(pitch),sp=Math.sin(pitch),S=Math.min(W,H)*.39;
+ L.forEach(([n,len,open],li)=>{
+  const R=len*(.6+.4*bloom),th=2.95+(open-2.95)*bloom;
+  for(let i=0;i<n;i++){const phi=i/n*6.283+li*1.1;
+   for(let a=0;a<=24;a++){const u=a/24,T=u*th,lip=u**6*.14*bloom;
+    const half=3.14159/n*1.3*Math.sqrt(Math.max(.05,1-((u-.5)/.56)**2));
+    for(let b=-14;b<=14;b++){const v=b/14,top=1-.09*v*v*(u>.7);
+     const r=R*(Math.sin(T*top)+lip)*(1+.06*v*v),z=R*(1-Math.cos(T*top))*.9-lip*.6-.35;
+     const p=phi+yaw+v*half*(.45+.55*Math.min(1,u*2));
+     const X=r*Math.cos(p),Y=r*Math.sin(p),sy=Y*cp-z*sp,depth=Y*sp+z*cp;
+     const gxp=Math.round((W/2+X*S)/cell),gyp=Math.round((H/2+sy*S)/cell),key=gxp*1000+gyp;
+     const old=buf.get(key);if(old&&old.d>=depth)continue;
+     let s=u>.91?5:Math.abs(v)>.9&&u>.35?4:Math.max(0,Math.min(4,Math.floor(u*3+1.4*Math.cos(p-2.3)*Math.sin(T)+(li%2)*.6)));
+     if(s===5&&Math.cos(p-2.3)<-.2)s=4;
+     buf.set(key,{d:depth,x:gxp*cell,y:gyp*cell,s,ch:WORD[((gxp+gyp*3)%7+7)%7]});
+    }}}});
+ return [...buf.values()];
+}
+function draw(list){
+ x.clearRect(0,0,W,H);x.font=`700 ${cell*1.25}px ui-monospace,monospace`;x.textAlign='center';x.textBaseline='middle';
+ list.sort((a,b)=>a.s-b.s);let last=-1;
+ for(const p of list){if(p.s!==last)x.fillStyle=COL[last=p.s];x.fillText(p.ch,p.x,p.y)}
+ gx.clearRect(0,0,W,H);gx.drawImage(c,0,0,W,H);
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(now){
+ const t=(now-t0)/1000;
+ let k=still?1:Math.min(1,t/6);k=k*k*(3-2*k);
+ const list=flower(k,still?0:t*.35);
+ if(burst){const q=(now-burst)/1000;
+  if(q>2.2){burst=0;parts=null;t0=now}
+  else{const f=Math.sin(Math.min(1,q/2.2)*1.7);
+   draw(parts.map(p=>({...p,x:p.x+p.vx*f,y:p.y+p.vy*f+40*q*q})));}
+ } else draw(list);
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function scatter(){if(burst||still)return;
+ const list=flower(1,(performance.now()-t0)/1000*.35);
+ parts=list.map(p=>({...p,vx:(p.x-W/2)*.9+(Math.random()-.5)*90,vy:(p.y-H/2)*.9+(Math.random()-.5)*90}));
+ burst=performance.now()}
+stage.onclick=scatter;stage.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')scatter()};
+const h=document.getElementById('t');
+function melody(){ // запасная мелодия, если нет music.mp3
+ const A=new (window.AudioContext||window.webkitAudioContext)(),N=[57,64,69,72,53,60,65,69,48,55,64,67,55,62,67,71];let i=0;
+ setInterval(()=>{const o=A.createOscillator(),v=A.createGain(),t=A.currentTime;
+  o.type='triangle';o.frequency.value=440*2**((N[i++%N.length]-69)/12);
+  v.gain.setValueAtTime(.18,t);v.gain.exponentialRampToValueAtTime(.001,t+1.4);
+  o.connect(v).connect(A.destination);o.start(t);o.stop(t+1.5)},360)}
+document.getElementById('open').onclick=e=>{e.target.remove();t0=performance.now();
+ document.getElementById('music').play().catch(melody);
+ let n=0;const ty=setInterval(()=>{h.textContent=TITLE.slice(0,++n);if(n>=TITLE.length)clearInterval(ty)},160)};
+const code=["def petal(layer, u, v, bloom):","    angle = layer.open * bloom * u","    return curve(angle, v)","def main():","    while True:","        rose.bloom(word='для тебя')","        screen.render(rose)"].join("\n");
+let m=0;const out=document.getElementById('code');
+setInterval(()=>{m=(m+1)%(code.length+30);out.textContent=code.slice(0,m).split("\n").slice(-4).join("\n")},55);
+</script>
+</body></html>
